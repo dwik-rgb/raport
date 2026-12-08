@@ -802,9 +802,42 @@
                                         <option value="tuntas">Tuntas KKM</option>
                                         <option value="remedial">Perlu Remedial</option>
                                     </select>
-                                    <button type="button" onclick="confirmClearSemesterScores()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition cursor-pointer">
-                                        Kosongkan Nilai
+                                    <button type="button" id="btnQuickDeleteSelected" onclick="confirmDeleteSelectedStudents()" class="hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 shadow-2xs transition cursor-pointer">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                        Hapus Terpilih (<span id="quickDeleteSelectedCount">0</span>)
                                     </button>
+                                    <div class="relative" id="deleteDataMenuWrapper">
+                                        <button type="button" id="btnDeleteDataMenu" onclick="toggleDeleteDataMenu(event)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition cursor-pointer">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                            </svg>
+                                            <span>Hapus Data</span>
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 opacity-75" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                        </button>
+                                        <div id="deleteDataDropdown" class="hidden absolute right-0 mt-1.5 w-64 rounded-xl bg-white border border-slate-200 shadow-xl py-1.5 z-30 text-left">
+                                            <div class="px-3 py-1.5 border-b border-slate-100">
+                                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Opsi Hapus Data Tabel</p>
+                                            </div>
+                                            <button type="button" id="menuItemDeleteSelected" onclick="closeDeleteDataMenu(); confirmDeleteSelectedStudents();" class="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-between transition cursor-pointer">
+                                                <span>Hapus Siswa Terpilih</span>
+                                                <span id="menuDeleteSelectedBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">0</span>
+                                            </button>
+                                            <button type="button" onclick="closeDeleteDataMenu(); confirmDeleteEmptyStudents();" class="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-800 transition cursor-pointer">
+                                                Hapus Siswa Belum Dinilai
+                                            </button>
+                                            <button type="button" onclick="closeDeleteDataMenu(); confirmClearSemesterScores();" class="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-800 transition cursor-pointer">
+                                                Kosongkan Semua Nilai
+                                            </button>
+                                            <div class="my-1 border-t border-slate-100"></div>
+                                            <button type="button" onclick="closeDeleteDataMenu(); confirmDeleteAllStudentsInSemester();" class="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                                                Hapus Semua Data Siswa
+                                            </button>
+                                        </div>
+                                    </div>
                                     <button type="button" onclick="confirmResetSampleData()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200/70 text-slate-700 hover:bg-slate-200 transition cursor-pointer">
                                         Data Contoh
                                     </button>
@@ -1338,6 +1371,8 @@
         let bulkParsedStudents = [];
         let pendingConfirmCallback = null;
         let autoSyncTimer = null;
+        let selectedStudentIds = new Set();
+        let currentVisibleStudentIds = [];
 
         function generateId(prefix = 'id') {
             return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -1748,6 +1783,7 @@
 
         function switchClassRoom(classId) {
             appState.activeClassId = classId;
+            selectedStudentIds.clear();
             saveState();
             syncAllUI();
         }
@@ -1759,6 +1795,7 @@
             if (yr && yr.semesters.length > 0) {
                 cls.activeSemesterId = yr.semesters[0].id;
             }
+            selectedStudentIds.clear();
             saveState();
             syncAllUI();
         }
@@ -1766,6 +1803,7 @@
         function switchSemester(semId) {
             const cls = getActiveClassRoom();
             cls.activeSemesterId = semId;
+            selectedStudentIds.clear();
             saveState();
             syncAllUI();
         }
@@ -2356,11 +2394,161 @@
                 `Hapus "${st.name}" dari daftar nilai semester ini?`,
                 () => {
                     sem.students = sem.students.filter(s => s.id !== studentId);
+                    selectedStudentIds.delete(studentId);
                     saveState();
                     renderAll();
                     showToast(`Siswa "${st.name}" dihapus.`);
                 },
                 'Hapus'
+            );
+        }
+
+        function toggleDeleteDataMenu(e) {
+            if (e) e.stopPropagation();
+            const dropdown = document.getElementById('deleteDataDropdown');
+            if (dropdown) {
+                dropdown.classList.toggle('hidden');
+            }
+        }
+
+        function closeDeleteDataMenu() {
+            const dropdown = document.getElementById('deleteDataDropdown');
+            if (dropdown) {
+                dropdown.classList.add('hidden');
+            }
+        }
+
+        document.addEventListener('click', function (e) {
+            const wrapper = document.getElementById('deleteDataMenuWrapper');
+            if (wrapper && !wrapper.contains(e.target)) {
+                closeDeleteDataMenu();
+            }
+        });
+
+        function toggleSelectStudent(studentId, checked) {
+            if (checked) {
+                selectedStudentIds.add(studentId);
+            } else {
+                selectedStudentIds.delete(studentId);
+            }
+            updateDeleteMenuSelectionUI();
+        }
+
+        function toggleSelectAllVisibleStudents(checked) {
+            currentVisibleStudentIds.forEach(id => {
+                if (checked) {
+                    selectedStudentIds.add(id);
+                } else {
+                    selectedStudentIds.delete(id);
+                }
+            });
+            document.querySelectorAll('.row-student-checkbox').forEach(cb => {
+                cb.checked = checked;
+            });
+            updateDeleteMenuSelectionUI();
+        }
+
+        function updateDeleteMenuSelectionUI() {
+            const sem = getActiveSemester();
+            const validIds = new Set(sem.students.map(s => s.id));
+            selectedStudentIds.forEach(id => {
+                if (!validIds.has(id)) selectedStudentIds.delete(id);
+            });
+
+            const count = selectedStudentIds.size;
+            const quickBtn = document.getElementById('btnQuickDeleteSelected');
+            const quickCount = document.getElementById('quickDeleteSelectedCount');
+            const menuBtn = document.getElementById('menuItemDeleteSelected');
+            const menuBadge = document.getElementById('menuDeleteSelectedBadge');
+            const selectAllCb = document.getElementById('selectAllStudentsCheckbox');
+
+            if (quickBtn && quickCount) {
+                quickCount.textContent = count;
+                quickBtn.classList.toggle('hidden', count === 0);
+            }
+            if (menuBtn && menuBadge) {
+                menuBadge.textContent = count;
+                menuBtn.disabled = count === 0;
+            }
+            if (selectAllCb) {
+                if (currentVisibleStudentIds.length === 0) {
+                    selectAllCb.checked = false;
+                    selectAllCb.indeterminate = false;
+                } else {
+                    const selectedVisibleCount = currentVisibleStudentIds.filter(id => selectedStudentIds.has(id)).length;
+                    selectAllCb.checked = selectedVisibleCount === currentVisibleStudentIds.length;
+                    selectAllCb.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < currentVisibleStudentIds.length;
+                }
+            }
+        }
+
+        function confirmDeleteSelectedStudents() {
+            const sem = getActiveSemester();
+            const count = selectedStudentIds.size;
+            if (count === 0) {
+                showToast('Centang minimal 1 siswa di tabel terlebih dahulu.', 'info');
+                return;
+            }
+            openConfirmModal(
+                'Hapus Siswa Terpilih?',
+                `Sebanyak ${count} data siswa yang dicentang pada "${sem.name}" akan dihapus permanen. Lanjutkan?`,
+                () => {
+                    sem.students = sem.students.filter(s => !selectedStudentIds.has(s.id));
+                    selectedStudentIds.clear();
+                    saveState();
+                    renderAll();
+                    showToast(`${count} data siswa berhasil dihapus.`);
+                },
+                `Hapus (${count})`
+            );
+        }
+
+        function confirmDeleteEmptyStudents() {
+            const sem = getActiveSemester();
+            const emptyStudents = sem.students.filter(st => {
+                const hasTask = st.tugas.slice(0, sem.settings.taskCount).some(v => v !== null && v !== undefined && !isNaN(v));
+                const hasUjian = st.ujian !== null && st.ujian !== undefined && !isNaN(st.ujian);
+                return !hasTask && !hasUjian;
+            });
+
+            if (emptyStudents.length === 0) {
+                showToast('Tidak ada siswa dengan nilai kosong sepenuhnya.', 'info');
+                return;
+            }
+
+            const emptyIds = new Set(emptyStudents.map(s => s.id));
+            openConfirmModal(
+                'Hapus Siswa Belum Dinilai?',
+                `Ditemukan ${emptyStudents.length} siswa yang belum memiliki nilai tugas maupun ujian pada "${sem.name}". Hapus baris tersebut?`,
+                () => {
+                    sem.students = sem.students.filter(s => !emptyIds.has(s.id));
+                    emptyIds.forEach(id => selectedStudentIds.delete(id));
+                    saveState();
+                    renderAll();
+                    showToast(`${emptyStudents.length} baris siswa belum dinilai dihapus.`);
+                },
+                'Hapus Baris Kosong'
+            );
+        }
+
+        function confirmDeleteAllStudentsInSemester() {
+            const sem = getActiveSemester();
+            if (sem.students.length === 0) {
+                showToast('Tabel data pada semester ini sudah kosong.', 'info');
+                return;
+            }
+            const total = sem.students.length;
+            openConfirmModal(
+                'Hapus Semua Data Siswa?',
+                `Seluruh ${total} baris data siswa beserta nilainya pada "${sem.name}" akan dihapus permanen. Lanjutkan?`,
+                () => {
+                    sem.students = [];
+                    selectedStudentIds.clear();
+                    saveState();
+                    renderAll();
+                    showToast(`Seluruh ${total} data siswa pada semester aktif telah dihapus.`);
+                },
+                'Hapus Semua Data'
             );
         }
 
@@ -2465,7 +2653,10 @@
 
             document.getElementById('gradesTableHead').innerHTML = `
                 <tr>
-                    <th class="py-3 px-3 text-center w-10">No</th>
+                    <th class="py-3 px-2.5 text-center w-9">
+                        <input type="checkbox" id="selectAllStudentsCheckbox" onchange="toggleSelectAllVisibleStudents(this.checked)" title="Pilih Semua Siswa di Tabel" class="rounded accent-teal-600 cursor-pointer">
+                    </th>
+                    <th class="py-3 px-2.5 text-center w-10">No</th>
                     <th class="py-3 px-3 min-w-[170px]">Nama Siswa</th>
                     ${taskHeaders}
                     <th class="py-3 px-2.5 text-center bg-teal-50/70 text-teal-800">Rata Tugas</th>
@@ -2473,7 +2664,7 @@
                     <th class="py-3 px-3 text-center bg-emerald-50/70 text-emerald-900">Nilai Rapot</th>
                     <th class="py-3 px-2.5 text-center">Predikat</th>
                     <th class="py-3 px-2.5 text-center">Status</th>
-                    <th class="py-3 px-2 text-center w-10">Aksi</th>
+                    <th class="py-3 px-2 text-center w-12">Hapus</th>
                 </tr>
             `;
 
@@ -2489,6 +2680,8 @@
                 return true;
             });
 
+            currentVisibleStudentIds = filtered.map(item => item.student.id);
+
             const tbody = document.getElementById('gradesTableBody');
             const emptyState = document.getElementById('emptyTableState');
 
@@ -2499,6 +2692,7 @@
                 emptyState.classList.add('hidden');
                 tbody.innerHTML = filtered.map((item, visibleIdx) => {
                     const st = item.student;
+                    const isChecked = selectedStudentIds.has(st.id);
                     const taskCells = Array.from({ length: sem.settings.taskCount }, (_, tIdx) => {
                         const val = st.tugas[tIdx] !== null && st.tugas[tIdx] !== undefined ? st.tugas[tIdx] : '';
                         return `
@@ -2521,8 +2715,14 @@
                             : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Remedial</span>';
 
                     return `
-                        <tr class="hover:bg-slate-50/80 transition">
-                            <td class="py-2.5 px-3 text-center text-xs font-semibold text-slate-500">${visibleIdx + 1}</td>
+                        <tr class="hover:bg-slate-50/80 transition ${isChecked ? 'bg-rose-50/40' : ''}">
+                            <td class="py-2.5 px-2.5 text-center">
+                                <input type="checkbox" ${isChecked ? 'checked' : ''}
+                                    onchange="toggleSelectStudent('${st.id}', this.checked)"
+                                    title="Pilih ${escapeHtml(st.name)}"
+                                    class="row-student-checkbox rounded accent-teal-600 cursor-pointer">
+                            </td>
+                            <td class="py-2.5 px-2.5 text-center text-xs font-semibold text-slate-500">${visibleIdx + 1}</td>
                             <td class="py-2.5 px-3">
                                 <input type="text" value="${escapeHtml(st.name)}"
                                     onchange="updateStudentName('${st.id}', this.value)"
@@ -2550,7 +2750,7 @@
                             </td>
                             <td class="py-2.5 px-2.5 text-center whitespace-nowrap">${statusBadge}</td>
                             <td class="py-2.5 px-2 text-center">
-                                <button type="button" onclick="deleteStudent('${st.id}')" title="Hapus Siswa" class="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition cursor-pointer">
+                                <button type="button" onclick="deleteStudent('${st.id}')" title="Hapus ${escapeHtml(st.name)}" class="text-slate-400 hover:text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg transition cursor-pointer">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                     </svg>
@@ -2561,6 +2761,7 @@
                 }).join('');
             }
 
+            updateDeleteMenuSelectionUI();
             updateCompareBadgeCount();
         }
 
